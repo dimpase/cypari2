@@ -133,7 +133,7 @@ wheels = [
 
 [[package]]
 name = "cypari2"
-version = "2.2.9"
+version = "2.2.9+pr244.c3d888c"
 source = { editable = "." }
 dependencies = [
     { name = "cysignals" },
