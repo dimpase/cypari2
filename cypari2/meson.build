@@ -1,5 +1,6 @@
 py.install_sources(
   '__init__.py',
+  'pari_data.py',
   'closure.pxd',
   'convert.pxd',
   'gen.pxd',

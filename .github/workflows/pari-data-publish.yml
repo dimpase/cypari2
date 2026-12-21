@@ -1,0 +1,35 @@
+name: Publish a PARI data package
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Data package to publish after validation
+        type: choice
+        required: true
+        options: [galdata, seadata-small, elldata, galpol, seadata, nftables]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/pari-data.yml
+    with:
+      package: ${{ inputs.package }}
+
+  publish:
+    needs: build
+    if: github.repository == 'sagemath/cypari2'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pari-data-distributions
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          verbose: true

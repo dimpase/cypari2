@@ -5,6 +5,7 @@ on:
     push:
         tags:
             - '*'
+            - '!pari-data-*'
     workflow_dispatch:
         # Allow to run manually
 
@@ -111,6 +112,9 @@ jobs:
         - name: Setup uv
           uses: astral-sh/setup-uv@v10.4.0
 
+        - name: Prepare the standard PARI data projects
+          run: python tools/build_pari_data.py --prepare-only --package galdata --package seadata-small
+
         - name: Build
           run: |
             if [ ${{ runner.os }} = Windows ]; then
@@ -124,7 +128,7 @@ jobs:
             if [ -n "${PARI_PREFIX:-}" ]; then
               config_args+=(--config-settings-package "cypari2:setup-args=-Dpari_prefix=$PARI_PREFIX")
             fi
-            uv sync --frozen --inexact -v --no-install-project
+            uv sync --frozen --inexact -v --no-install-project --no-editable
             uv sync --frozen --inexact -v --no-build-isolation --no-editable --reinstall-package cypari2 "${config_args[@]}"
         - name: Test
           run: |

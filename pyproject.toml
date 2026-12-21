@@ -12,12 +12,33 @@ authors = [
 maintainers = [
     { name = "SageMath developers", email = "sage-devel@googlegroups.com" },
 ]
-dependencies = ["cysignals>=1.13.0"]
+dependencies = [
+    "cysignals>=1.13.0",
+    "cypari2-galdata>=20080411.1",
+    "cypari2-seadata-small>=20090618.1",
+]
 requires-python = ">=3.13"
 readme = "README.rst"
 license = "GPL-2.0-or-later"
 license-files = ["LICENSE"]
 keywords = ["PARI/GP number theory"]
+
+[project.optional-dependencies]
+data = [
+    "cypari2-elldata>=20210301.1",
+    "cypari2-galpol>=20180625.1",
+    "cypari2-seadata>=20090618.1",
+    "cypari2-nftables>=20080929.1",
+]
+
+[tool.uv.sources]
+# PARI needs one physical data directory, so these must not be editable.
+cypari2-galdata = { path = "data/projects/galdata", editable = false }
+cypari2-seadata-small = { path = "data/projects/seadata-small", editable = false }
+cypari2-elldata = { path = "data/projects/elldata", editable = false }
+cypari2-galpol = { path = "data/projects/galpol", editable = false }
+cypari2-seadata = { path = "data/projects/seadata", editable = false }
+cypari2-nftables = { path = "data/projects/nftables", editable = false }
 
 [project.entry-points.pkg_config]
 cypari2 = 'cypari2'
@@ -37,6 +58,8 @@ dev = [
     "ninja>=1.13.0",
     "pkgconf>=2.4.3.post2",
     "pytest>=8.4.2",
+    "setuptools==84.2.1", # Offline data-sdist regression tests
+    "wheel==0.48.0",
 ]
 doc = ["sphinx"]
 
@@ -45,7 +68,10 @@ build = ["cp313-*", "cp314-*", "cp315-*"]
 archs = ["auto64"]
 skip = ["*-win32", "cp312-*"]
 test-groups = ["dev"]
-test-sources = ["tests", "autogen", "Makefile", "pyproject.toml"]
+test-sources = ["tests", "autogen", "tools", "data", "Makefile", "pyproject.toml"]
+# Install the separately built data wheels before cibuildwheel resolves the
+# candidate's dependencies. {project} is mounted into Linux build containers.
+before-test = "uv pip install --python python --no-index --no-deps \"{project}/data-wheels/\"*.whl"
 test-command = "python {project}/.github/check-installed.py --bundled && python -c \"import autogen.doc, autogen.generator, autogen.parser\" && make check && python tests/check_bundled_pari.py"
 build-frontend = "build[uv]"
 build-verbosity = 1

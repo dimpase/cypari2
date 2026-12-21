@@ -1,0 +1,50 @@
+# PARI data releases are independent of cypari2's version.
+# Upstream checksums: https://pari.math.u-bordeaux.fr/packages.html
+[galdata]
+version = "20080411.1"
+archive = "galdata.tgz"
+sha256 = "b7c1650099b24a20bdade47a85a928351c586287f0d4c73933313873e63290dd"
+root = "data/galdata"
+directory = "galdata"
+description = "PARI Galois data for degrees 8 through 11"
+
+[seadata-small]
+version = "20090618.1"
+archive = "seadata-small.tgz"
+sha256 = "bf5be913472b268df7f1242f94c68113fcacceb30c280507447ff2be62760a8f"
+root = "data/seadata"
+directory = "seadata"
+description = "PARI modular polynomial data (small version)"
+
+[elldata]
+version = "20210301.1"
+archive = "elldata.tgz"
+sha256 = "dd551e64932d4ab27b3f2b2d1da871c2353672fc1a74705c52e3c0de84bd0cf6"
+root = "data/elldata"
+directory = "elldata"
+description = "PARI elliptic curve tables"
+
+[galpol]
+version = "20180625.1"
+archive = "galpol.tgz"
+sha256 = "562af28316ee335ee38c1172c2d5ecccb79f55c368fb9f2c6f40fc0f416bb01b"
+root = "data/galpol"
+directory = "galpol"
+description = "PARI polynomials defining Galois extensions"
+
+[seadata]
+version = "20090618.1"
+archive = "seadata.tgz"
+sha256 = "c9282a525ea3f92c1f9c6c69e37ac5a87b48fb9ccd943cfd7c881a3851195833"
+root = "data/seadata"
+directory = "seadata"
+description = "Additional PARI modular polynomial data for the full SEA tables"
+extends = "seadata-small"
+
+[nftables]
+version = "20080929.1"
+archive = "nftables.tgz"
+sha256 = "8dd3393ce6b3cfcf599f094f7b22bdffe17c3ba25deb912513d54676bd7cfe92"
+root = "nftables"
+directory = "nftables"
+description = "PARI historical number field tables"

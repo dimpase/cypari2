@@ -2,6 +2,8 @@ name: Distribution
 
 on:
   push:
+    branches: ['**']
+    tags: ['*', '!pari-data-*']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -25,6 +27,12 @@ env:
   C_STANDARD: ${{ inputs.c-standard || '' }}
 
 jobs:
+  build_data:
+    name: Build the independent PARI data distributions
+    uses: ./.github/workflows/pari-data.yml
+    permissions:
+      contents: read
+
   make_sdist:
     name: Build the source distribution
     runs-on: ubuntu-latest
@@ -66,7 +74,7 @@ jobs:
 
   test_sdist_arm:
     name: Test sdist (${{ matrix.os }}, Python ${{ matrix.python }})
-    needs: make_sdist
+    needs: [make_sdist, build_data]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -85,6 +93,10 @@ jobs:
         with:
           name: release-sdist
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: pari-data-distributions
+          path: data-wheels
       - name: Verify the shared sdist
         run: python .github/verify-sdist.py dist --sha256 "$SDIST_SHA256" --extract sdist-tests
       - name: Set up Homebrew core PARI
@@ -96,18 +108,18 @@ jobs:
             config_args+=(--config-settings-package "cypari2:setup-args=-Dc_std=$C_STANDARD")
           fi
           uv venv --python python .venv
-          uv pip install --python .venv/bin/python "${config_args[@]}" dist/*.tar.gz
+          uv pip install --python .venv/bin/python --find-links data-wheels "${config_args[@]}" dist/*.tar.gz
           uv pip check --python .venv/bin/python
           .venv/bin/python -I .github/check-installed.py
           .venv/bin/python -I -c "import sys; from pathlib import Path; sys.path.append(str(next(Path('sdist-tests').iterdir()).resolve())); import autogen.doc, autogen.generator, autogen.parser"
       - name: Run installed-package doctests and pytest
         run: |
-          uv pip install --python .venv/bin/python pytest
+          uv pip install --python .venv/bin/python pytest -r data/build-requirements.txt
           make -C sdist-tests/* check PYTHON="$PWD/.venv/bin/python -E -s"
 
   test_sage:
     name: Test the sdist with Sage (${{ matrix.os }})
-    needs: make_sdist
+    needs: [make_sdist, build_data]
     strategy:
       fail-fast: false
       matrix:
@@ -128,6 +140,10 @@ jobs:
         with:
           name: release-sdist
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: pari-data-distributions
+          path: data-wheels
       - name: Install Sage dependencies and remove the bottled cypari2
         shell: bash
         run: |
@@ -158,6 +174,7 @@ jobs:
           source "$(brew --prefix dimpase/tap/sagemath-deps)/share/sagemath-deps/python3.14-env.sh"
           python -I -c 'from importlib.util import find_spec; assert find_spec("cypari2") is None, "cypari2 is still visible after brew uninstall"'
           python .github/verify-sdist.py dist --sha256 "$SDIST_SHA256"
+          uv pip install --no-index --no-deps data-wheels/*.whl
           uv pip install --no-deps --no-build-isolation -C "setup-args=-Dpari_prefix=$PARI_DIR" dist/*.tar.gz
           PARI_PREFIX="$PARI_DIR" python -I .github/check-installed.py
           # Sage's Cython compiler must see the candidate's installed .pxd files.
@@ -172,7 +189,7 @@ jobs:
 
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
-    needs: make_sdist
+    needs: [make_sdist, build_data]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -189,6 +206,10 @@ jobs:
         with:
           name: release-sdist
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: pari-data-distributions
+          path: data-wheels
       - name: Verify the shared sdist
         id: verified
         env:
@@ -232,7 +253,7 @@ jobs:
   pypi-publish:
     name: Publish the tested distributions
     needs: check_distributions
-    if: github.repository == 'sagemath/cypari2' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    if: github.repository == 'sagemath/cypari2' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && !startsWith(github.ref, 'refs/tags/pari-data-')
     runs-on: ubuntu-latest
     permissions:
       id-token: write

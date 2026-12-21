@@ -476,9 +476,9 @@ cdef void python_flush() noexcept:
     sys.stdout.flush()
 
 
-cdef use_bundled_datadir():
+cdef use_packaged_datadir():
     """
-    Use the PARI data files shipped in the binary wheels of cypari2.
+    Use the independently installed PARI data wheels.
 
     The PARI library bundled in a wheel looks for its data files (like the
     Galois data needed by ``polgalois``) in the data directory that PARI was
@@ -487,8 +487,11 @@ cdef use_bundled_datadir():
     ``GP_DATA_DIR`` takes precedence.
     """
     cdef bytes path
-    datadir = os.path.join(os.path.dirname(__file__), "share", "pari")
-    if "GP_DATA_DIR" in os.environ or not os.path.isdir(datadir):
+    if "GP_DATA_DIR" in os.environ:
+        return
+    from .pari_data import get_data_dir
+    datadir = get_data_dir()
+    if datadir is None:
         return
     path = to_bytes(datadir)
     sig_on()
@@ -558,7 +561,7 @@ cdef class Pari(Pari_auto):
         global factor_proven
         factor_proven = 1
 
-        use_bundled_datadir()
+        use_packaged_datadir()
 
         # Monkey-patch default(parisize) and default(parisizemax)
         ep = pari_is_default("parisize")

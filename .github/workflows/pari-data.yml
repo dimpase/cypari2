@@ -1,0 +1,53 @@
+name: PARI data
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: Data package to build
+        type: string
+        default: all
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Data package to build
+        type: choice
+        default: all
+        options: [all, galdata, seadata-small, elldata, galpol, seadata, nftables]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Install build and test tools
+        run: python -m pip install -r data/build-requirements.txt pytest twine
+      - name: Test archive validation and offline builds
+        run: python -m pytest -q tests/test_pari_data_build.py
+      - name: Build the selected data distributions
+        env:
+          DATA_PACKAGE: ${{ inputs.package || 'all' }}
+        run: |
+          args=()
+          if [[ "$DATA_PACKAGE" != all ]]; then
+            args+=(--package "$DATA_PACKAGE")
+          fi
+          python tools/build_pari_data.py --no-isolation --outdir data/dist "${args[@]}"
+          python -m twine check --strict data/dist/*
+      - name: Verify installation of the candidate wheels
+        run: |
+          python -m venv "$RUNNER_TEMP/pari-data-install"
+          "$RUNNER_TEMP/pari-data-install/bin/python" -m pip install data/dist/*.whl
+          "$RUNNER_TEMP/pari-data-install/bin/python" -m pip check
+          "$RUNNER_TEMP/pari-data-install/bin/python" -I -c "from importlib.resources import files; assert any(files('cypari2_data.pari').iterdir())"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pari-data-distributions
+          path: data/dist/*
+          if-no-files-found: error

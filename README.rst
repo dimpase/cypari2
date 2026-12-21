@@ -73,6 +73,33 @@ If you want to try the development version, use
     $ pip install git+https://github.com/sagemath/cypari2.git [--user]
 
 
+PARI data packages
+------------------
+
+The platform-independent PARI databases are distributed separately from
+cypari2's native wheels. Installing cypari2 also installs ``cypari2-galdata``
+and ``cypari2-seadata-small``, the two standard PARI data packages in Sage.
+Install all of Sage's optional PARI databases with::
+
+    pip install 'cypari2[data]'
+
+These are ``cypari2-elldata``, ``cypari2-galpol``, ``cypari2-seadata`` and
+``cypari2-nftables``. Each can also be installed independently. Their versions
+track the upstream data releases, independently of cypari2 releases.
+
+Install the data packages into the same Python environment. Cypari2 discovers
+their shared directory automatically; ``GP_DATA_DIR`` takes precedence when
+set explicitly. Without data wheels, PARI retains its configured data directory.
+Standalone GP can use the same files by setting ``GP_DATA_DIR`` to the directory
+returned by ``cypari2.pari_data.get_data_dir()``.
+
+For checkout development, first run
+``python tools/build_pari_data.py --prepare-only``, then ``uv sync``.
+The data projects are installed noneditably so that they share one directory.
+See `data/README.md <data/README.md>`_ for the independent build and release
+procedure and the mapping from Sage's ``pari_*`` packages.
+
+
 Usage
 -----
 
