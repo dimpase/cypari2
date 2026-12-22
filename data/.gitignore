@@ -1,8 +1,12 @@
 # Archive payloads are hydrated by tools/build_pari_data.py.
 projects/*/src/
 projects/*/PROVENANCE.json
+projects/*/.pari-data-*/
+projects/*/_build.py
+projects/*/LICENSE
+projects/*/.mesonpy-*/
 projects/*/build/
 projects/*/dist/
-projects/*/*.egg-info/
 archives/
 dist/
+dependencies/

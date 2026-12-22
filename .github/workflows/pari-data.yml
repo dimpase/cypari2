@@ -40,12 +40,18 @@ jobs:
           fi
           python tools/build_pari_data.py --no-isolation --outdir data/dist "${args[@]}"
           python -m twine check --strict data/dist/*
+          mkdir -p data/dependencies
+          if [[ "$DATA_PACKAGE" == seadata ]]; then
+            # Validate the supplement before either package exists on PyPI,
+            # but keep its dependency out of the publication artifact.
+            python tools/build_pari_data.py --no-isolation --package seadata-small --outdir data/dependencies
+          fi
       - name: Verify installation of the candidate wheels
         run: |
           python -m venv "$RUNNER_TEMP/pari-data-install"
-          "$RUNNER_TEMP/pari-data-install/bin/python" -m pip install data/dist/*.whl
+          "$RUNNER_TEMP/pari-data-install/bin/python" -m pip install --no-index --find-links data/dist --find-links data/dependencies data/dist/*.whl
           "$RUNNER_TEMP/pari-data-install/bin/python" -m pip check
-          "$RUNNER_TEMP/pari-data-install/bin/python" -I -c "from importlib.resources import files; assert any(files('cypari2_data.pari').iterdir())"
+          "$RUNNER_TEMP/pari-data-install/bin/python" -I -c "from importlib.metadata import entry_points; from pathlib import Path; roots = {Path(ep.load()()).resolve() for ep in entry_points(group='cypari2.pari_data')}; assert len(roots) == 1; assert any(next(iter(roots)).iterdir())"
       - uses: actions/upload-artifact@v7
         with:
           name: pari-data-distributions

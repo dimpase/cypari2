@@ -2,15 +2,17 @@
 
 Only this preparation command downloads upstream archives. The generated
 source distributions contain their complete payload and build offline using
-the ordinary setuptools backend.
+the ordinary meson-python backend.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -102,12 +104,14 @@ def prepare_package(name: str, specs: dict, archive_dir: Path,
     template = DATA / "projects" / name
     if project.resolve() != template.resolve():
         project.mkdir(parents=True, exist_ok=True)
-        for filename in ("pyproject.toml", "README.md", "LICENSE", "setup.py", "MANIFEST.in"):
+        for filename in ("pyproject.toml", "README.md", "meson.build"):
             shutil.copyfile(template / filename, project / filename)
     with (project / "pyproject.toml").open("rb") as stream:
         metadata = tomllib.load(stream)["project"]
     if metadata["name"] != "cypari2-" + name or metadata["version"] != spec["version"]:
         raise ValueError(f"Project metadata does not match data/packages.toml: {project}")
+    shutil.copyfile(DATA / "_build.py", project / "_build.py")
+    shutil.copyfile(ROOT / "LICENSE", project / "LICENSE")
     # Build in a fresh sibling directory so failed extraction leaves no partial payload.
     with tempfile.TemporaryDirectory(prefix=".pari-data-", dir=project) as staging:
         payload = Path(staging) / "cypari2_data" / "pari" / spec["directory"]
@@ -115,6 +119,9 @@ def prepare_package(name: str, specs: dict, archive_dir: Path,
             filename = payload / relative
             filename.parent.mkdir(parents=True, exist_ok=True)
             filename.write_bytes(contents)
+        provider = payload.parent.parent / ("_" + name.replace("-", "_") + ".py")
+        provider.write_text('from pathlib import Path\n\n\ndef get_data_dir():\n'
+                            '    return Path(__file__).with_name("pari")\n')
         destination = project / "src"
         if destination.is_symlink():
             raise ValueError(f"Refusing to replace a symlink: {destination}")
@@ -136,6 +143,39 @@ def prepare_package(name: str, specs: dict, archive_dir: Path,
     return project
 
 
+def build_package(project: Path, outdir: Path, *, no_isolation: bool = False) -> None:
+    """Build through meson-python, snapshotting external non-VCS projects.
+
+    Meson's dist hook includes the ignored prepared payload in normal checkout
+    builds.  An external ``--source-dir`` has no VCS; give Meson a temporary Git
+    snapshot there without modifying the checkout or the prepared source tree.
+    """
+    with (project / "pyproject.toml").open("rb") as stream:
+        version = tomllib.load(stream)["project"]["version"]
+    release = datetime.datetime.strptime(version.split(".")[0], "%Y%m%d").replace(
+        tzinfo=datetime.timezone.utc)
+    env = dict(os.environ)
+    env.setdefault("SOURCE_DATE_EPOCH", str(int(release.timestamp())))
+    command = [sys.executable, "-m", "build", "--outdir", str(outdir.resolve())]
+    if no_isolation:
+        command.append("--no-isolation")
+    vcs = subprocess.run(["git", "-C", str(project), "rev-parse", "--show-toplevel"],
+                         capture_output=True)
+    if vcs.returncode == 0:
+        subprocess.run([*command, str(project.resolve())], check=True, env=env)
+        return
+    with tempfile.TemporaryDirectory(prefix="pari-data-build-") as temporary:
+        snapshot = Path(temporary) / project.name
+        shutil.copytree(project, snapshot, ignore=shutil.ignore_patterns(
+            ".git", ".mesonpy-*", "__pycache__", "*.pyc", "build", "dist"))
+        subprocess.run(["git", "init", "--quiet", str(snapshot)], check=True)
+        subprocess.run(["git", "-C", str(snapshot), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(snapshot), "-c", "user.name=PARI data builder",
+                        "-c", "user.email=sage-devel@googlegroups.com", "-c", "commit.gpgsign=false",
+                        "commit", "--quiet", "-m", "Prepared PARI data source"], check=True)
+        subprocess.run([*command, str(snapshot)], check=True, env=env)
+
+
 def main() -> None:
     specs = specifications()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -148,17 +188,13 @@ def main() -> None:
     parser.add_argument("--offline", action="store_true",
                         help="require all archives already present; do not download")
     parser.add_argument("--no-isolation", action="store_true",
-                        help="use installed setuptools/build dependencies")
+                        help="use installed meson-python/build dependencies")
     args = parser.parse_args()
     for name in args.package or specs:
         project = prepare_package(name, specs, args.archive_dir, args.source_dir,
                                   offline=args.offline)
         if not args.prepare_only:
-            command = [sys.executable, "-m", "build", "--outdir", str(args.outdir.resolve())]
-            if args.no_isolation:
-                command.append("--no-isolation")
-            # With no --wheel/--sdist flag, build makes the wheel from the sdist.
-            subprocess.run([*command, str(project.resolve())], check=True)
+            build_package(project, args.outdir, no_isolation=args.no_isolation)
 
 
 if __name__ == "__main__":

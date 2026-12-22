@@ -4,7 +4,7 @@ import hashlib
 import importlib.util
 import io
 import json
-import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -104,19 +104,15 @@ def test_preparation_records_provenance_and_excludes_small_files(prepared_sea):
     assert {p.name for p in full.iterdir()} == {"sea401"}
 
 
-def test_offline_sdist_wheels_have_disjoint_payloads(prepared_sea, tmp_path):
+def test_offline_sdist_wheels_have_disjoint_payloads(prepared_sea, tmp_path, monkeypatch):
     projects, cache = prepared_sea
     # The build backend must not depend on the upstream archives or builder tool.
     for archive in cache.iterdir():
         archive.unlink()
-    env = dict(os.environ, PIP_NO_INDEX="1")
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
     output = tmp_path / "dist"
     for project in projects.values():
-        result = subprocess.run(
-            [sys.executable, "-m", "build", "--no-isolation", "--outdir", str(output), str(project)],
-            check=False, env=env, capture_output=True, text=True,
-        )
-        assert result.returncode == 0, result.stdout + result.stderr
+        builder.build_package(project, output, no_isolation=True)
     wheels = sorted(output.glob("*.whl"))
     assert len(wheels) == 2
     installed = set()
@@ -133,17 +129,85 @@ def test_offline_sdist_wheels_have_disjoint_payloads(prepared_sea, tmp_path):
                 assert "Requires-Dist: cypari2-seadata-small==20090618.1" in metadata
             assert "License-Expression: GPL-2.0-or-later" in metadata
             assert "SHA-256" in metadata
-    assert installed == {"cypari2_data/pari/seadata/sea0", "cypari2_data/pari/seadata/sea401"}
-    assert len(list(output.glob("*.tar.gz"))) == 2
+            entry_points = archive.read(next(n for n in archive.namelist()
+                                            if n.endswith("/entry_points.txt"))).decode()
+            assert "[cypari2.pari_data]" in entry_points
+            assert ":get_data_dir" in entry_points
+            assert any(n.endswith("/LICENSE") for n in archive.namelist())
+    assert installed == {"cypari2_data/pari/seadata/sea0", "cypari2_data/pari/seadata/sea401",
+                         "cypari2_data/_seadata_small.py", "cypari2_data/_seadata.py"}
+    sdists = list(output.glob("*.tar.gz"))
+    assert len(sdists) == 2
+    for sdist in sdists:
+        with tarfile.open(sdist) as archive:
+            paths = {"/".join(Path(name).parts[1:]) for name in archive.getnames()}
+            assert {"LICENSE", "_build.py", "PROVENANCE.json", "meson.build"} <= paths
 
 
-def test_modified_source_payload_is_rejected(prepared_sea, tmp_path):
+@pytest.mark.parametrize("change", ["modified", "missing", "extra", "symlink"])
+def test_modified_source_payload_is_rejected(prepared_sea, tmp_path, change):
     projects, _ = prepared_sea
     project = projects["seadata-small"]
-    (project / "src/cypari2_data/pari/seadata/sea0").write_bytes(b"modified")
+    payload = project / "src/cypari2_data/pari/seadata"
+    if change == "modified":
+        (payload / "sea0").write_bytes(b"modified")
+    elif change == "missing":
+        (payload / "sea0").unlink()
+    elif change == "extra":
+        (payload / "extra").write_bytes(b"unexpected")
+    else:
+        (payload / "linked-directory").symlink_to(tmp_path, target_is_directory=True)
     result = subprocess.run(
         [sys.executable, "-m", "build", "--wheel", "--no-isolation", "--outdir", str(tmp_path / "dist"), str(project)],
         check=False, capture_output=True, text=True,
     )
     assert result.returncode != 0
-    assert "Modified PARI data payload" in result.stdout + result.stderr
+    assert "PARI data payload" in result.stdout + result.stderr
+
+
+def test_unprepared_project_has_actionable_error(tmp_path):
+    project = tmp_path / "unprepared"
+    shutil.copytree(builder.DATA / "projects/galdata", project,
+                    ignore=shutil.ignore_patterns("src", "_build.py", "PROVENANCE.json", "LICENSE"))
+    result = subprocess.run(
+        [sys.executable, "-m", "build", "--wheel", "--no-isolation", str(project)],
+        check=False, capture_output=True, text=True,
+    )
+    assert result.returncode != 0
+    assert "PARI data not prepared; run tools/build_pari_data.py --prepare-only" in result.stdout + result.stderr
+
+
+def test_nested_checkout_dist_includes_ignored_payload(prepared_sea, tmp_path):
+    projects, _ = prepared_sea
+    checkout = tmp_path / "checkout"
+    project = checkout / "data/projects/seadata-small"
+    shutil.copytree(projects["seadata-small"], project)
+    (checkout / ".gitignore").write_text(
+        "src/\n_build.py\nPROVENANCE.json\nLICENSE\n.mesonpy-*/\n")
+    subprocess.run(["git", "init", "--quiet", str(checkout)], check=True)
+    subprocess.run(["git", "-C", str(checkout), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(checkout), "-c", "user.name=PARI data tests",
+                    "-c", "user.email=sage-devel@googlegroups.com", "-c", "commit.gpgsign=false",
+                    "commit", "--quiet", "-m", "Nested source projects"], check=True)
+    tracked = subprocess.check_output(["git", "-C", str(checkout), "ls-files"], text=True)
+    assert "PROVENANCE.json" not in tracked
+    output = tmp_path / "dist"
+    builder.build_package(project, output, no_isolation=True)
+    with tarfile.open(next(output.glob("*.tar.gz"))) as archive:
+        paths = {"/".join(Path(name).parts[1:]) for name in archive.getnames()}
+        assert {"LICENSE", "_build.py", "PROVENANCE.json", "meson.build",
+                "src/cypari2_data/pari/seadata/sea0", "src/cypari2_data/_seadata_small.py"} <= paths
+        assert not any(path.startswith("data/") for path in paths)
+
+
+def test_wheels_reproduce_with_source_date_epoch(prepared_sea, tmp_path, monkeypatch):
+    projects, _ = prepared_sea
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1000000000")
+    wheels = []
+    for attempt in ("first", "second"):
+        output = tmp_path / attempt
+        builder.build_package(projects["seadata-small"], output, no_isolation=True)
+        wheels.append(next(output.glob("*.whl")))
+    assert wheels[0].read_bytes() == wheels[1].read_bytes()
+    with zipfile.ZipFile(wheels[0]) as archive:
+        assert {info.date_time for info in archive.infolist()} == {(2001, 9, 9, 1, 46, 40)}

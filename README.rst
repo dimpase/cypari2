@@ -94,8 +94,11 @@ Standalone GP can use the same files by setting ``GP_DATA_DIR`` to the directory
 returned by ``cypari2.pari_data.get_data_dir()``.
 
 For checkout development, first run
-``python tools/build_pari_data.py --prepare-only``, then ``uv sync``.
-The data projects are installed noneditably so that they share one directory.
+``python tools/build_pari_data.py --prepare-only``, then
+``uv sync --no-editable``. The data projects are members of the uv workspace;
+noneditable installation places them together in one data directory.
+Use ``uv run --no-sync`` afterwards, or set ``UV_NO_EDITABLE=1`` when running
+uv commands that synchronize the environment automatically.
 See `data/README.md <data/README.md>`_ for the independent build and release
 procedure and the mapping from Sage's ``pari_*`` packages.
 

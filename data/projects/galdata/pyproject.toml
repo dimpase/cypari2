@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools==84.2.1", "wheel==0.48.0"]
-build-backend = "setuptools.build_meta"
+requires = ["meson-python==0.22.1", "meson==1.13.0"]
+build-backend = "mesonpy"
 
 [project]
 name = "cypari2-galdata"
@@ -18,10 +18,5 @@ dependencies = []
 Homepage = "https://pari.math.u-bordeaux.fr/packages.html"
 Repository = "https://github.com/sagemath/cypari2"
 
-[tool.setuptools]
-packages = ["cypari2_data.pari"]
-package-dir = {"" = "src"}
-include-package-data = false
-
-[tool.setuptools.package-data]
-"cypari2_data.pari" = ["galdata/*", "galdata/**/*"]
+[project.entry-points."cypari2.pari_data"]
+galdata = "cypari2_data._galdata:get_data_dir"

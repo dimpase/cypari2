@@ -32,13 +32,15 @@ data = [
 ]
 
 [tool.uv.sources]
-# PARI needs one physical data directory, so these must not be editable.
-cypari2-galdata = { path = "data/projects/galdata", editable = false }
-cypari2-seadata-small = { path = "data/projects/seadata-small", editable = false }
-cypari2-elldata = { path = "data/projects/elldata", editable = false }
-cypari2-galpol = { path = "data/projects/galpol", editable = false }
-cypari2-seadata = { path = "data/projects/seadata", editable = false }
-cypari2-nftables = { path = "data/projects/nftables", editable = false }
+cypari2-galdata = { workspace = true }
+cypari2-seadata-small = { workspace = true }
+cypari2-elldata = { workspace = true }
+cypari2-galpol = { workspace = true }
+cypari2-seadata = { workspace = true }
+cypari2-nftables = { workspace = true }
+
+[tool.uv.workspace]
+members = ["data/projects/*"]
 
 [project.entry-points.pkg_config]
 cypari2 = 'cypari2'
@@ -53,13 +55,11 @@ dev = [
     "cibuildwheel>=4.3.5",
     "cysignals>=1.13.0",
     "cython>=3.1.4",
-    "meson>=1.9.0",
-    "meson-python>=0.18.0",
+    "meson==1.13.0",
+    "meson-python==0.22.1",
     "ninja>=1.13.0",
     "pkgconf>=2.4.3.post2",
     "pytest>=8.4.2",
-    "setuptools==84.2.1", # Offline data-sdist regression tests
-    "wheel==0.48.0",
 ]
 doc = ["sphinx"]
 
