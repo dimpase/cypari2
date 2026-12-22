@@ -89,7 +89,7 @@ track the upstream data releases, independently of cypari2 releases.
 
 Install the data packages into the same Python environment. Cypari2 discovers
 their shared directory automatically; ``GP_DATA_DIR`` takes precedence when
-set explicitly. Without data wheels, PARI retains its configured data directory.
+set explicitly. Without data providers, PARI retains its configured data directory.
 Standalone GP can use the same files by setting ``GP_DATA_DIR`` to the directory
 returned by ``cypari2.pari_data.get_data_dir()``.
 

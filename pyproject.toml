@@ -68,7 +68,7 @@ build = ["cp313-*", "cp314-*", "cp315-*"]
 archs = ["auto64"]
 skip = ["*-win32", "cp312-*"]
 test-groups = ["dev"]
-test-sources = ["tests", "autogen", "tools", "data", "Makefile", "pyproject.toml"]
+test-sources = ["tests", "autogen", "tools", "data", "LICENSE", "Makefile", "pyproject.toml"]
 # Install the separately built data wheels before cibuildwheel resolves the
 # candidate's dependencies. {project} is mounted into Linux build containers.
 before-test = "uv pip install --python python --no-index --no-deps \"{project}/data-wheels/\"*.whl"
